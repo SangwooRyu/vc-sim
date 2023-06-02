@@ -79,7 +79,7 @@ class VideoConfEnv(gym.Env):
         self.participants = {}
         self.observations = {}
         
-        self.reward_weight = [50, 50, 10, 30]
+        self.reward_weight = [50, 50, 10, 30, 100]
         self.timestep = 0
 
         self.target_participant = 0
@@ -159,10 +159,13 @@ class VideoConfEnv(gym.Env):
     def calculate_reward(self, pid):
         data = self.get_observation(pid)
         fluctuationPenalty = np.sum(np.abs(np.array(data['throughput']) - np.array(data['prev_throughput'])))
+        overuse_arr = np.array(data['bandwidth']) - np.array(data['throughput'])
+        overuse = np.abs(overuse_arr[overuse_arr < 0].sum())
         reward = self.reward_weight[0] * sum(data['throughput']) - \
                 self.reward_weight[1] * sum(data['packetLoss']) - \
                 self.reward_weight[2] * sum(data['delay']) - \
-                self.reward_weight[3] * fluctuationPenalty
+                self.reward_weight[3] * fluctuationPenalty - \
+                self.reward_weight[4] * overuse
         return reward
     
     def increase_timestep(self):
@@ -222,6 +225,7 @@ class VideoConfEnv(gym.Env):
     def step(self, action):
         current_bw = self.participants[self.target_participant]['trace'].get_bw() / (self.num_participant - 1)
         packet_loss, delay, jitter, bw, throughput = self.get_network_state(current_bw, action)
+        # print(f"Participant {self.target_participant} selected action {action} and next obs is bw {bw} and throughput {throughput}, loss {packet_loss}")
         
         # update observations
         self.update_observation(self.target_participant, 'delay', delay)
