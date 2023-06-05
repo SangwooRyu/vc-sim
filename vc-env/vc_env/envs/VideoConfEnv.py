@@ -18,12 +18,21 @@ MAX_JITTER_MS = 20
 
 # This is from data statistics
 NORM_PARAM = {
-    'max': [3.1368,  0.6864,  1.0000, 20.0000],
-    'min': [0.0000e+00, -1.5627e-04,  0.0000e+00,  1.0000e+00],
+    'max': [3.1368,  0.7699,  1.0000, 20.0000],
+    'min': [0., 0., 0., 1.],
     'c_max': 5.0,
     'c_min': 0.01,
     'delta_mean': [-7.4444e-05,  8.0010e-06,  4.7787e-05,  2.5061e-04],
     'delta_std': [0.0558, 0.0074, 0.2658, 0.1487]
+}
+
+NORM_PARAM_OLD = {
+    'max': [3.1368,  0.6864,  1.0000, 20.0000],
+    'min': [0.0000e+00, -1.5627e-04,  0.0000e+00,  1.0000e+00],
+    'c_max': 5.0,
+    'c_min': 0.01,
+    'delta_mean': [-6.0975e-05,  5.0973e-05,  4.8246e-04,  5.1406e-04],
+    'delta_std': [0.0697, 0.0173, 0.2859, 0.1630]
 }
 
 OBSERVATIONS = [
@@ -68,7 +77,7 @@ class VideoConfEnv(gym.Env):
         self.action_space = spaces.Discrete(len(self.layer_type))
         self.observation_space = spaces.utils.flatten_space(
                                     spaces.Tuple((
-                                        spaces.Box(low = 0, high = 1, shape=(self.history_size, )), # packet loss
+                                        # spaces.Box(low = 0, high = 1, shape=(self.history_size, )), # packet loss
                                         spaces.Box(low = MIN_RTT_MS, high = MAX_RTT_MS, shape=(self.history_size, )), # delay
                                         spaces.Box(low = MIN_JITTER_MS, high = MAX_JITTER_MS, shape=(self.history_size, )), # jitter
                                         spaces.Box(low = 0, high = np.inf, shape=(self.history_size, ))  # bandwidth
@@ -79,7 +88,7 @@ class VideoConfEnv(gym.Env):
         self.participants = {}
         self.observations = {}
         
-        self.reward_weight = [50, 50, 10, 30, 100]
+        self.reward_weight = [50, 50, 10, 30, 150]
         self.timestep = 0
 
         self.target_participant = 0
@@ -162,10 +171,11 @@ class VideoConfEnv(gym.Env):
         overuse_arr = np.array(data['bandwidth']) - np.array(data['throughput'])
         overuse = np.abs(overuse_arr[overuse_arr < 0].sum())
         reward = self.reward_weight[0] * sum(data['throughput']) - \
-                self.reward_weight[1] * sum(data['packetLoss']) - \
                 self.reward_weight[2] * sum(data['delay']) - \
                 self.reward_weight[3] * fluctuationPenalty - \
                 self.reward_weight[4] * overuse
+        # print(data['bandwidth'], data['throughput'])
+        # print(reward, overuse)
         return reward
     
     def increase_timestep(self):
@@ -200,8 +210,10 @@ class VideoConfEnv(gym.Env):
         next_condition[action + 1] = 1.0
         next_condition = torch.Tensor([next_condition]).to(self.device).to(torch.float32)
 
-        output = self.predict_model(model_input, next_condition)
-        output = denormalize(output[0].tolist(), 'max', 'min')
+        output = []
+        with torch.no_grad():
+            output = self.predict_model(model_input, next_condition)
+            output = denormalize(output[0].tolist(), 'max', 'min')
 
         # Returning values
         throughput = output[0]
@@ -212,8 +224,8 @@ class VideoConfEnv(gym.Env):
         return packet_loss, delay, jitter, bandwidth, throughput
     
     def construct_obs(self):
-        state_ = self.get_observation(self.target_participant)['packetLoss'] + \
-                    self.get_observation(self.target_participant)['delay'] + \
+        # state_ = self.get_observation(self.target_participant)['packetLoss'] + \
+        state_ =    self.get_observation(self.target_participant)['delay'] + \
                     self.get_observation(self.target_participant)['jitter'] + \
                     self.get_observation(self.target_participant)['bandwidth']
         state = torch.Tensor(state_)
@@ -225,7 +237,7 @@ class VideoConfEnv(gym.Env):
     def step(self, action):
         current_bw = self.participants[self.target_participant]['trace'].get_bw() / (self.num_participant - 1)
         packet_loss, delay, jitter, bw, throughput = self.get_network_state(current_bw, action)
-        # print(f"Participant {self.target_participant} selected action {action} and next obs is bw {bw} and throughput {throughput}, loss {packet_loss}")
+        # print(f"Participant {self.target_participant} selected action {action} and next obs is bw {bw} and throughput {throughput}, loss {packet_loss}, delay {delay}")
         
         # update observations
         self.update_observation(self.target_participant, 'delay', delay)

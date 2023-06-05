@@ -17,7 +17,7 @@ parser.add_argument('--num_participant', default=4)
 parser.add_argument('--rl_model_path', default='')
 parser.add_argument('--traffic_model_path', default='./traffic_generator/checkpoints')
 parser.add_argument('--max_iteration', default=337500)
-parser.add_argument('--update_interval', default=1000)
+parser.add_argument('--update_interval', default=500)
 parser.add_argument('--use_gan_start', default=False, action=argparse.BooleanOptionalAction)
 args = parser.parse_args()
 
