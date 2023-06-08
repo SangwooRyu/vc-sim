@@ -1,0 +1,16 @@
+name: vc-sim
+channels:
+  - pytorch
+  - anaconda
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.9.16
+  - numpy=1.23.5
+  - matplotlib=3.6.2
+  - pytorch=1.12.1=py3.9_cpu_0
+  - torchaudio=0.12.1=py39_cpu
+  - torchvision=0.13.1=py39_cpu
+  - cpuonly=2.0=0
+  - pip=22.3.1
+  - tqdm=4.65.0

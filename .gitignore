@@ -163,5 +163,3 @@ cython_debug/
 # Custom
 model/
 result/
-*.pt
-*.pth
