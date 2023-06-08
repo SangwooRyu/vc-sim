@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 
 parser = argparse.ArgumentParser(description='Video Conf Simulation')
 parser.add_argument('--num_participant', default=4)
-parser.add_argument('--rl_model_path', default='./model/cs-no_loss-fu-1000000.pth')
+parser.add_argument('--rl_model_path', default='')
 parser.add_argument('--traffic_model_path', default='./traffic_generator/checkpoints')
 parser.add_argument('--max_iteration', default=337500)
 parser.add_argument('--update_interval', default=500)
