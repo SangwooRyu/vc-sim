@@ -44,8 +44,6 @@ OBSERVATIONS = [
     'action'
 ]
 
-DIR_PATH = "./traces/train_cut/"
-
 def normalize(x, max_label, min_label):
     np_x = np.array(x)
     max_param = np.array(NORM_PARAM[max_label])
@@ -146,10 +144,10 @@ class VideoConfEnv(gym.Env):
                 self.update_observation(self.target_participant, 'action', actions[j])
             
 
-    def add_new_participant(self, pid):
+    def add_new_participant(self, pid, trace_dir):
         self.num_participant += 1
         self.participants[pid] = {
-            'trace': NetworkEmulator(DIR_PATH)
+            'trace': NetworkEmulator(trace_dir)
         }
         self.observations[pid] = {}
         for typ in OBSERVATIONS:
@@ -237,7 +235,7 @@ class VideoConfEnv(gym.Env):
     def step(self, action):
         current_bw = self.participants[self.target_participant]['trace'].get_bw() / (self.num_participant - 1)
         packet_loss, delay, jitter, bw, throughput = self.get_network_state(current_bw, action)
-        # print(f"Participant {self.target_participant} selected action {action} and next obs is bw {bw} and throughput {throughput}, loss {packet_loss}, delay {delay}")
+        # print(f"Participant {self.target_participant}: Avabile BW: {bw : 0.3f} and selected action {action} with throughput {throughput: 0.3f}, loss {packet_loss: 0.3f}, delay {delay: 0.3f}")
         
         # update observations
         self.update_observation(self.target_participant, 'delay', delay)

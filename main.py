@@ -1,7 +1,6 @@
 
 import argparse
 from tqdm import tqdm
-from datetime import datetime
 
 import vc_env
 import torch
@@ -12,14 +11,20 @@ from ppo.storage import Storage
 
 from traffic_generator.model import LSTMGenerator, LSTMPredictor
 
+import matplotlib.pyplot as plt
+
 parser = argparse.ArgumentParser(description='Video Conf Simulation')
 parser.add_argument('--num_participant', default=4)
-parser.add_argument('--rl_model_path', default='')
+parser.add_argument('--rl_model_path', default='./model/cs-no_loss-fu-1000000.pth')
 parser.add_argument('--traffic_model_path', default='./traffic_generator/checkpoints')
 parser.add_argument('--max_iteration', default=337500)
 parser.add_argument('--update_interval', default=500)
 parser.add_argument('--use_gan_start', default=False, action=argparse.BooleanOptionalAction)
+parser.add_argument('--run_demo', default=False, action=argparse.BooleanOptionalAction)
 args = parser.parse_args()
+
+TRAIN_DIR_PATH = "./traces/train_cut/"
+DEMO_DIR_PATH = "./traces/test_one/"
 
 if __name__ == "__main__":
     device = torch.device("cpu")
@@ -37,7 +42,10 @@ if __name__ == "__main__":
     storages = {}
     
     for i in range(args.num_participant):
-        env.add_new_participant(i)
+        trace_path = TRAIN_DIR_PATH
+        if args.run_demo:
+            trace_path = DEMO_DIR_PATH
+        env.add_new_participant(i, trace_path)
         storages[i] = Storage()
 
     # Set Initial Traffic Generator for VideoConf
@@ -63,6 +71,19 @@ if __name__ == "__main__":
     traffic_predictor.load_state_dict(torch.load(f'{args.traffic_model_path}/predictor.pt', map_location=device))
     env.set_predict_model(traffic_predictor)
 
+    if args.run_demo:
+        count_arr = []
+        bw_arr = []
+        throughput_arr = []
+
+        plt.ion()
+        figure, ax = plt.subplots(figsize=(10, 8))
+        line1, = ax.plot(count_arr, bw_arr, label='Available BW')
+        line2, = ax.plot(count_arr, throughput_arr, label='Throughput')
+        ax.set_xlim(0, 500)
+        ax.set_ylim(0, 1.5)
+        plt.legend()
+
     for num_iter in tqdm(range(args.max_iteration)):
         for i in range(args.num_participant):
             env.set_participant(i)
@@ -72,15 +93,33 @@ if __name__ == "__main__":
             obs, reward, _, _, _ = env.step(action)
             storages[i].rewards.append(reward)
 
+            if i == 0 and args.run_demo:
+                count_arr.append(current_timestep)
+                bw_arr.append(env.get_observation(i)['bandwidth'][0])
+                throughput_arr.append(env.get_observation(i)['throughput'][0])
+                line1.set_xdata(count_arr)
+                line1.set_ydata(bw_arr)
+                line2.set_xdata(count_arr)
+                line2.set_ydata(throughput_arr)
+                figure.canvas.draw()
+                figure.canvas.flush_events()
+
             if current_timestep >= args.update_interval:
-                agent.update(storages[i], state)   
+                agent.update(storages[i], state)
 
         if current_timestep < args.update_interval:
             current_timestep = env.increase_timestep()
         else:
             current_timestep = env.reset_timestep()
+            if args.run_demo:
+                break
 
-    print("Training Completed!")
-    agent.save_model("./model/")
+    if args.run_demo:
+        figure.canvas.draw()
+        plt.show(block=False)
+        plt.pause(5)
+    else:
+        print("Training Completed!")
+        agent.save_model("./model/")
 
     print("End!")
