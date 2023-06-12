@@ -32,6 +32,7 @@ DEMO_DIR_PATH = "./traces/test_one/"
 if __name__ == "__main__":
     device = torch.device("cpu")
     timestr = time.strftime("%Y_%m_%d_%H_%M_%S", time.localtime())
+    max_iteration = int(args.max_iteration)
     env = gym.make('VideoConf-v0')
     env.set_device(device)
     env.reset()
@@ -94,12 +95,12 @@ if __name__ == "__main__":
         plt.ion()
         figure, ax = plt.subplots(figsize=(10, 8))
         line, = ax.plot(count_arr, reward_arr, label='Average Reward')
-        ax.set_xlim(0, args.max_iteration / args.update_interval + 10)
+        ax.set_xlim(0, max_iteration / args.update_interval + 10)
         # plt.legend()
 
     max_reward = float("-inf")
     inter_rewards = []
-    for num_iter in tqdm(range(args.max_iteration)):
+    for num_iter in tqdm(range(max_iteration)):
         for i in range(args.num_participant):
             env.set_participant(i)
             state = env.construct_obs()
