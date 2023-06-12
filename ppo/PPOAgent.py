@@ -73,6 +73,7 @@ class PPO:
         old_action_logprobs = torch.squeeze(torch.stack(storage.logprobs), 1).to(self.device).detach()
         # old_returns = torch.squeeze(torch.stack(storage.returns), 1).to(self.device).detach()
         old_returns = torch.tensor(storage.returns).to(self.device)
+        avg_reward = torch.mean(old_returns).item()
         old_returns = (old_returns - old_returns.mean()) / (old_returns.std() + 1e-5)
 
         for t in range(self.ppo_epoch):
@@ -108,13 +109,13 @@ class PPO:
 
         # losses.append([policy_loss.item(), value_loss.item()])
         
-        return
+        return avg_reward
 
-    def save_model(self, data_path):
+    def save_model(self, data_path, timestr, postfix = 'latest'):
         if not os.path.exists(data_path):
             os.makedirs(data_path)
 
-        filename = '{}ppo_{}.pth'.format(data_path, time.strftime("%Y_%m_%d_%H_%M_%S", time.localtime()))
+        filename = '{}ppo_{}_{}.pth'.format(data_path, timestr, postfix)
         print(f"Saving model at {filename}")
         torch.save(self.policy.state_dict(), filename)
 

@@ -2,9 +2,11 @@
 import argparse
 from tqdm import tqdm
 
+import time
 import vc_env
 import torch
 import gymnasium as gym
+import numpy as np
 
 from ppo.PPOAgent import PPO
 from ppo.storage import Storage
@@ -21,6 +23,7 @@ parser.add_argument('--max_iteration', default=337500)
 parser.add_argument('--update_interval', default=500)
 parser.add_argument('--use_gan_start', default=False, action=argparse.BooleanOptionalAction)
 parser.add_argument('--run_demo', default=False, action=argparse.BooleanOptionalAction)
+parser.add_argument('--live_training_curve', default=False, action=argparse.BooleanOptionalAction)
 args = parser.parse_args()
 
 TRAIN_DIR_PATH = "./traces/train_cut/"
@@ -28,6 +31,7 @@ DEMO_DIR_PATH = "./traces/test_one/"
 
 if __name__ == "__main__":
     device = torch.device("cpu")
+    timestr = time.strftime("%Y_%m_%d_%H_%M_%S", time.localtime())
     env = gym.make('VideoConf-v0')
     env.set_device(device)
     env.reset()
@@ -71,8 +75,10 @@ if __name__ == "__main__":
     traffic_predictor.load_state_dict(torch.load(f'{args.traffic_model_path}/predictor.pt', map_location=device))
     env.set_predict_model(traffic_predictor)
 
+    count_arr = []
+    reward_arr = []
+
     if args.run_demo:
-        count_arr = []
         bw_arr = []
         throughput_arr = []
 
@@ -84,6 +90,15 @@ if __name__ == "__main__":
         ax.set_ylim(0, 1.5)
         plt.legend()
 
+    if args.live_training_curve:
+        plt.ion()
+        figure, ax = plt.subplots(figsize=(10, 8))
+        line, = ax.plot(count_arr, reward_arr, label='Average Reward')
+        ax.set_xlim(0, args.max_iteration / args.update_interval + 10)
+        # plt.legend()
+
+    max_reward = float("-inf")
+    inter_rewards = []
     for num_iter in tqdm(range(args.max_iteration)):
         for i in range(args.num_participant):
             env.set_participant(i)
@@ -105,14 +120,30 @@ if __name__ == "__main__":
                 figure.canvas.flush_events()
 
             if current_timestep >= args.update_interval:
-                agent.update(storages[i], state)
+                avg_reward = agent.update(storages[i], state)
+                inter_rewards.append(avg_reward)
 
         if current_timestep < args.update_interval:
             current_timestep = env.increase_timestep()
         else:
             current_timestep = env.reset_timestep()
+            avg_reward = np.mean(inter_rewards)
+            reward_arr.append(avg_reward)
+            if avg_reward > max_reward:
+                agent.save_model("./model/", timestr, 'best')
+                max_reward = avg_reward
+            inter_rewards = []
             if args.run_demo:
                 break
+            if args.live_training_curve:
+                count_arr.append(int(num_iter / args.update_interval))
+                line.set_xdata(count_arr)
+                line.set_ydata(reward_arr)
+
+                # ax.set_xlim(0, num_iter + 100)
+                ax.set_ylim(min(reward_arr) - 50, max(reward_arr) + 50)
+                figure.canvas.draw()
+                figure.canvas.flush_events()
 
     if args.run_demo:
         figure.canvas.draw()
@@ -120,6 +151,14 @@ if __name__ == "__main__":
         plt.pause(5)
     else:
         print("Training Completed!")
-        agent.save_model("./model/")
+        agent.save_model("./model/", timestr)
+                
+        count_arr = range(len(reward_arr))
+        figure, ax = plt.subplots(figsize=(10, 8))
+        line, = ax.plot(count_arr, reward_arr, label='Average Reward')
+        ax.set_xlim(0, len(count_arr) + 10)
+        ax.set_ylim(min(reward_arr) - 50, max(reward_arr) + 50)
+        plt.savefig(f'./result/reward_{timestr}.png', dpi=300, format='png')
+        plt.clf()
 
     print("End!")
