@@ -13,7 +13,10 @@ from ppo.storage import Storage
 
 from traffic_generator.model import LSTMGenerator, LSTMPredictor
 
+import scienceplots
 import matplotlib.pyplot as plt
+plt.style.use(['science','ieee', 'no-latex'])
+plt.rcParams.update({'font.size': 12})
 
 parser = argparse.ArgumentParser(description='Video Conf Simulation')
 parser.add_argument('--num_participant', default=4)
@@ -159,6 +162,8 @@ if __name__ == "__main__":
         line, = ax.plot(count_arr, reward_arr, label='Average Reward')
         ax.set_xlim(0, len(count_arr) + 10)
         ax.set_ylim(min(reward_arr) - 50, max(reward_arr) + 50)
+        plt.xlabel("Number of Updates")
+        plt.ylabel("Average Reward")
         plt.savefig(f'./result/reward_{timestr}.png', dpi=300, format='png')
         plt.clf()
 

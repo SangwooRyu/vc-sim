@@ -86,7 +86,7 @@ class VideoConfEnv(gym.Env):
         self.participants = {}
         self.observations = {}
         
-        self.reward_weight = [50, 50, 10, 30, 150]
+        self.reward_weight = [50, 50, 10, 30, 30]
         self.timestep = 0
 
         self.target_participant = 0

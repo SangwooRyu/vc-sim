@@ -14,3 +14,4 @@ dependencies:
   - cpuonly=2.0=0
   - pip=22.3.1
   - tqdm=4.65.0
+  - scienceplots=2.1.0
