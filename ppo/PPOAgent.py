@@ -17,7 +17,7 @@ K_EPOCHS = 30
 PPO_CLIP = 0.2
 ENT_COEFF = 0.01
 
-LR = 0.001
+LR = 0.0002
 
 
 class PPO:
