@@ -15,6 +15,7 @@ GAMMA = 0.98
 
 K_EPOCHS = 30
 PPO_CLIP = 0.2
+ENT_COEFF = 0.01
 
 LR = 0.001
 
@@ -84,16 +85,16 @@ class PPO:
             surr1 = ratios * advantages
             surr2 = torch.clamp(ratios, 1-self.ppo_clip, 1+self.ppo_clip) * advantages
             # Actor loss
-            policy_loss = -torch.min(surr1, surr2).mean()
+            policy_loss = -torch.min(surr1, surr2)
             # Critic loss
-            value_loss = 0.5 * (state_values - old_returns).pow(2).mean()
+            value_loss = 0.5 * (state_values - old_returns).pow(2).mean() - ENT_COEFF * dist_entropy
             loss = policy_loss + value_loss
 
             self.optimizer.zero_grad()
-            loss.backward()
+            loss.mean().backward()
             self.optimizer.step()
-            episode_policy_loss += policy_loss.detach()
-            episode_value_loss += value_loss.detach()
+            episode_policy_loss += policy_loss.mean().detach()
+            episode_value_loss += value_loss.mean().detach()
 
         self.policy_old.load_state_dict(self.policy.state_dict())
         ## UPDATE_END ##
