@@ -12,6 +12,7 @@ from ppo.PPOAgent import PPO
 from ppo.storage import Storage
 
 from traffic_generator.model import LSTMGenerator, LSTMPredictor
+from predictor.model import Predictor
 
 import scienceplots
 import matplotlib.pyplot as plt
@@ -70,13 +71,9 @@ if __name__ == "__main__":
         env.set_generate_model(traffic_generator, generator_nz)
 
     # Set Traffic Predictor for VideoConf
-    predictor_data_dim = env.num_observation_type
-    predictor_condition_dim = 1 + action_dim
-    predictor_input_dim = predictor_data_dim + predictor_data_dim + predictor_condition_dim
-    predictor_n_layers = 5
-    traffic_predictor = LSTMPredictor(device, in_dim=predictor_input_dim, condition_dim=predictor_condition_dim, 
-                                                out_dim=predictor_data_dim, n_layers=predictor_n_layers).to(device)
-    traffic_predictor.load_state_dict(torch.load(f'{args.traffic_model_path}/predictor.pt', map_location=device))
+    predictor_input_dim = 10
+    traffic_predictor = Predictor(device, predictor_input_dim)
+    traffic_predictor.load_state_dict(torch.load(f'./predictor/example.pth', map_location=device))
     env.set_predict_model(traffic_predictor)
 
     count_arr = []

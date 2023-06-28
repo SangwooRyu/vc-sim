@@ -16,25 +16,6 @@ MAX_LOSS = 1.0
 MIN_JITTER_MS = 1
 MAX_JITTER_MS = 20
 
-# This is from data statistics
-NORM_PARAM = {
-    'max': [3.1368,  0.7699,  1.0000, 20.0000],
-    'min': [0., 0., 0., 1.],
-    'c_max': 5.0,
-    'c_min': 0.01,
-    'delta_mean': [-7.4444e-05,  8.0010e-06,  4.7787e-05,  2.5061e-04],
-    'delta_std': [0.0558, 0.0074, 0.2658, 0.1487]
-}
-
-NORM_PARAM_OLD = {
-    'max': [3.1368,  0.6864,  1.0000, 20.0000],
-    'min': [0.0000e+00, -1.5627e-04,  0.0000e+00,  1.0000e+00],
-    'c_max': 5.0,
-    'c_min': 0.01,
-    'delta_mean': [-6.0975e-05,  5.0973e-05,  4.8246e-04,  5.1406e-04],
-    'delta_std': [0.0697, 0.0173, 0.2859, 0.1630]
-}
-
 OBSERVATIONS = [
     'delay',
     'bandwidth',
@@ -43,19 +24,6 @@ OBSERVATIONS = [
     'packetLoss',
     'action'
 ]
-
-def normalize(x, max_label, min_label):
-    np_x = np.array(x)
-    max_param = np.array(NORM_PARAM[max_label])
-    min_param = np.array(NORM_PARAM[min_label])
-
-    return ((2 * (np_x - min_param)) / (max_param - min_param) - 1).tolist()
-
-def denormalize(x, max_label, min_label):
-    np_x = np.array(x)
-    max_param = np.array(NORM_PARAM[max_label])
-    min_param = np.array(NORM_PARAM[min_label])
-    return (0.5 * (np_x * max_param - np_x * min_param + max_param + min_param)).tolist()
 
 def clip(value, min_val, max_val):
     return max(min(max_val, value), min_val)
@@ -75,7 +43,7 @@ class VideoConfEnv(gym.Env):
         self.action_space = spaces.Discrete(len(self.layer_type))
         self.observation_space = spaces.utils.flatten_space(
                                     spaces.Tuple((
-                                        # spaces.Box(low = 0, high = 1, shape=(self.history_size, )), # packet loss
+                                        spaces.Box(low = 0, high = 1, shape=(self.history_size, )), # packet loss
                                         spaces.Box(low = MIN_RTT_MS, high = MAX_RTT_MS, shape=(self.history_size, )), # delay
                                         spaces.Box(low = MIN_JITTER_MS, high = MAX_JITTER_MS, shape=(self.history_size, )), # jitter
                                         spaces.Box(low = 0, high = np.inf, shape=(self.history_size, ))  # bandwidth
@@ -86,7 +54,7 @@ class VideoConfEnv(gym.Env):
         self.participants = {}
         self.observations = {}
         
-        self.reward_weight = [50, 50, 10, 30, 150]
+        self.reward_weight = [50, 50, 10, 30]
         self.timestep = 0
 
         self.target_participant = 0
@@ -166,14 +134,10 @@ class VideoConfEnv(gym.Env):
     def calculate_reward(self, pid):
         data = self.get_observation(pid)
         fluctuationPenalty = np.sum(np.abs(np.array(data['throughput']) - np.array(data['prev_throughput'])))
-        overuse_arr = np.array(data['bandwidth']) - np.array(data['throughput'])
-        overuse = np.abs(overuse_arr[overuse_arr < 0].sum())
         reward = self.reward_weight[0] * sum(data['throughput']) - \
+                self.reward_weight[1] * sum(data['packetLoss']) - \
                 self.reward_weight[2] * sum(data['delay']) - \
-                self.reward_weight[3] * fluctuationPenalty - \
-                self.reward_weight[4] * overuse
-        # print(data['bandwidth'], data['throughput'])
-        # print(reward, overuse)
+                self.reward_weight[3] * fluctuationPenalty
         return reward
     
     def increase_timestep(self):
@@ -185,45 +149,31 @@ class VideoConfEnv(gym.Env):
         return self.timestep
     
     def get_network_state(self, bandwidth, action):
-        norm_bandwidth = normalize(bandwidth, 'c_max', 'c_min')
-        
         # Contruct model input
         data = self.get_observation(self.target_participant)
-        seq_len = self.history_size - 1
-        prev_seq = []
-        prev_condition = []
-        for i in reversed(range(seq_len)):
-            row = [data['throughput'][i], data['packetLoss'][i], data['delay'][i], data['jitter'][i]]
-            prev_seq.append(normalize(row, 'max', 'min'))
 
-            c_row = [normalize(data['bandwidth'][i], 'c_max', 'c_min')] + [0.0] * self.action_space.n
-            c_row[int(data['action'][i] + 1)] = 1.0
-            prev_condition.append(c_row)
-        prev_seq = torch.Tensor([prev_seq])
-        delta = (prev_seq[:, -1] - prev_seq[:, 0]).view(1, 1, self.num_observation_type).repeat(1, seq_len, 1)
-        prev_condition = torch.Tensor([prev_condition])
+        bws = list(reversed(data['bandwidth'][:-1]))
+        bws.append(bandwidth)
 
-        model_input = torch.concat([prev_seq, delta, prev_condition], dim=2).to(self.device).to(torch.float32)
-        next_condition = [norm_bandwidth] + [0.0] * self.action_space.n
-        next_condition[action + 1] = 1.0
-        next_condition = torch.Tensor([next_condition]).to(self.device).to(torch.float32)
+        actions = list(reversed(data['action'][:-1]))
+        actions.append(action)
 
-        output = []
+        model_input = bws + actions
+        model_input = torch.Tensor(model_input).to(device=self.device).to(torch.float32)
         with torch.no_grad():
-            output = self.predict_model(model_input, next_condition)
-            output = denormalize(output[0].tolist(), 'max', 'min')
+            throughput, delay, loss, jitter = self.predict_model(model_input)
 
         # Returning values
-        throughput = output[0]
-        packet_loss = clip(output[1], MIN_LOSS, MAX_LOSS)
-        delay = output[2]
-        jitter = output[3]
+        throughput = clip(throughput.item(), 0.0, 5.0)
+        packet_loss = clip(loss.item(), MIN_LOSS, MAX_LOSS)
+        delay = clip(delay.item(), 0.0, 1.0)
+        jitter = clip(jitter.item(), MIN_JITTER_MS, MAX_JITTER_MS)
 
         return packet_loss, delay, jitter, bandwidth, throughput
     
     def construct_obs(self):
-        # state_ = self.get_observation(self.target_participant)['packetLoss'] + \
-        state_ =    self.get_observation(self.target_participant)['delay'] + \
+        state_ = self.get_observation(self.target_participant)['packetLoss'] + \
+                    self.get_observation(self.target_participant)['delay'] + \
                     self.get_observation(self.target_participant)['jitter'] + \
                     self.get_observation(self.target_participant)['bandwidth']
         state = torch.Tensor(state_)
@@ -235,7 +185,7 @@ class VideoConfEnv(gym.Env):
     def step(self, action):
         current_bw = self.participants[self.target_participant]['trace'].get_bw() / (self.num_participant - 1)
         packet_loss, delay, jitter, bw, throughput = self.get_network_state(current_bw, action)
-        # print(f"Participant {self.target_participant}: Avabile BW: {bw : 0.3f} and selected action {action} with throughput {throughput: 0.3f}, loss {packet_loss: 0.3f}, delay {delay: 0.3f}")
+        print(f"Participant {self.target_participant}: Avabile BW: {bw : 0.3f} and selected action {action} with throughput {throughput: 0.3f}, loss {packet_loss: 0.3f}, delay {delay: 0.3f}")
         
         # update observations
         self.update_observation(self.target_participant, 'delay', delay)
